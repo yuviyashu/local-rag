@@ -116,6 +116,38 @@ class LuceneVectorStoreTest {
         assertThat(store.chunkCounts()).isEqualTo(Map.of("India", Map.of("rbi.md", 1)));
     }
 
+    @Test
+    void deletedTextIsErasedFromTheIndexFilesRightAway() throws Exception {
+        // One batch = one index file shared with 30 other documents, so deleting it is well under
+        // Lucene's usual 10% "erase at some later merge" threshold
+        List<Document> batch = new java.util.ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            batch.add(doc("Ordinary filler text number " + i, "Notes", "note-" + i + ".md"));
+        }
+        batch.add(doc("The vault code is quokkaxylophone", "Secrets", "secret.md"));
+        store.add(batch);
+        assertThat(indexContains("quokkaxylophone")).as("text is in the index before delete").isTrue();
+
+        store.delete(b.and(b.eq("topic", "Secrets"), b.eq("source", "secret.md")).build());
+
+        assertThat(indexContains("quokkaxylophone")).as("text is gone from disk after delete").isFalse();
+    }
+
+    private boolean indexContains(String word) throws java.io.IOException {
+        byte[] needle = word.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (var files = java.nio.file.Files.list(dir)) {
+            for (Path file : files.toList()) {
+                byte[] bytes = java.nio.file.Files.readAllBytes(file);
+                for (int i = 0; i + needle.length <= bytes.length; i++) {
+                    if (java.util.Arrays.equals(bytes, i, i + needle.length, needle, 0, needle.length)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private static Document doc(String text, String topic, String source) {
         return new Document(text, Map.of("topic", topic, "source", source));
     }

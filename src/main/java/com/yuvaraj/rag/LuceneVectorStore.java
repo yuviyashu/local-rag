@@ -23,6 +23,7 @@ import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.IndexableField;
 import org.apache.lucene.index.MultiBits;
 import org.apache.lucene.index.StoredFields;
+import org.apache.lucene.index.TieredMergePolicy;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.apache.lucene.search.BooleanClause.Occur;
@@ -51,6 +52,10 @@ import org.springframework.ai.vectorstore.filter.Filter;
  * Each chunk is one Lucene document: id, text, a normalised embedding, and its metadata
  * (topic, source, ...) as exact-match fields so searches and deletes can filter on them.
  * Only the filters this app uses are supported: ==, !=, AND, OR, NOT.
+ *
+ * Deleting is immediate on disk: Lucene normally only marks deleted chunks and drops them at a later
+ * merge, leaving their text in the index files until then. Every delete here rewrites the affected
+ * files first, so a deleted document's text is gone once the call returns.
  */
 public class LuceneVectorStore implements VectorStore, AutoCloseable {
 
@@ -70,7 +75,9 @@ public class LuceneVectorStore implements VectorStore, AutoCloseable {
         Files.createDirectories(indexDir);
         this.embeddingModel = embeddingModel;
         this.directory = FSDirectory.open(indexDir);
-        this.writer = new IndexWriter(directory, new IndexWriterConfig(new StandardAnalyzer()));
+        TieredMergePolicy mergePolicy = new TieredMergePolicy();
+        mergePolicy.setForceMergeDeletesPctAllowed(0); // erase even a single deleted chunk (default skips < 10%)
+        this.writer = new IndexWriter(directory, new IndexWriterConfig(new StandardAnalyzer()).setMergePolicy(mergePolicy));
         this.searchers = new SearcherManager(writer, null);
     }
 
@@ -95,6 +102,7 @@ public class LuceneVectorStore implements VectorStore, AutoCloseable {
                 writer.deleteDocuments(toQuery(filter));
             }
             writer.addDocuments(docs);
+            eraseDeleted();
             commit();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -105,6 +113,7 @@ public class LuceneVectorStore implements VectorStore, AutoCloseable {
     public synchronized void delete(List<String> ids) {
         try {
             writer.deleteDocuments(ids.stream().map(id -> new Term(ID, id)).toArray(Term[]::new));
+            eraseDeleted();
             commit();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -115,6 +124,7 @@ public class LuceneVectorStore implements VectorStore, AutoCloseable {
     public synchronized void delete(Filter.Expression filter) {
         try {
             writer.deleteDocuments(toQuery(filter));
+            eraseDeleted();
             commit();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -175,9 +185,18 @@ public class LuceneVectorStore implements VectorStore, AutoCloseable {
         directory.close();
     }
 
+    /** Rewrites index files that contain deleted chunks, so their text no longer exists on disk. */
+    private void eraseDeleted() throws IOException {
+        if (writer.hasDeletions()) {
+            writer.forceMergeDeletes(true);
+        }
+    }
+
     private void commit() throws IOException {
         writer.commit();
         searchers.maybeRefreshBlocking();
+        // Old files are released once searches move to the new reader; remove them now (needed on Windows)
+        writer.deleteUnusedFiles();
     }
 
     private interface SearcherWork<T> {

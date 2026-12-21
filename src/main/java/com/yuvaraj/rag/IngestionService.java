@@ -37,6 +37,10 @@ public class IngestionService {
      */
     public int ingest(Resource resource, String sourceName, String topic) {
         List<Document> chunks = chunks(resource, sourceName, topic);
+        if (chunks.isEmpty()) {
+            // Text too short to be worth a chunk (the splitter drops tiny fragments)
+            throw new DocumentTextReader.NoTextException(sourceName);
+        }
         vectorStore.replace(document(topic, sourceName), chunks);
         log.info("Ingested '{}' into topic '{}' as {} chunks", sourceName, topic, chunks.size());
         return chunks.size();

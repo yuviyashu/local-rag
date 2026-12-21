@@ -71,7 +71,7 @@ export default function App() {
       <header>
         <div>
           <h1>Local RAG</h1>
-          <p className="sub">Private answers from your own documents. Nothing leaves this computer.</p>
+          <p className="sub">Private answers from your own documents. Your documents and questions stay on this computer.</p>
         </div>
         <nav className="tabs" aria-label="Pages">
           <button className={page === 'ask' ? 'tab active' : 'tab'} aria-current={page === 'ask'} onClick={() => go('ask')}>

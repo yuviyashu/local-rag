@@ -17,7 +17,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-The Vite dev server proxies `/api/*` to the backend on `http://127.0.0.1:8765` (see `vite.config.ts`), so the browser talks to one origin and the backend needs no CORS setup.
+The Vite dev server proxies `/api/*` to the backend on `http://127.0.0.1:8765` (see `vite.config.ts`), so the browser talks to one origin and the backend needs no CORS setup. The backend only accepts changes from its own page, so the proxy presents requests from this dev page as coming from the app; requests from any other site are passed on unchanged and rejected.
 
 For the installed app, `npm run build` output (`dist/`) is bundled into the backend jar and served at `http://127.0.0.1:8765`; see the backend README's installer section.
 

@@ -1,6 +1,10 @@
 # Local RAG — private answers from your own documents
 
-A single-user desktop app for Windows and macOS. Upload documents into topics, then ask questions answered **only from those documents**, with the sources cited. Everything runs on your computer: the app only listens on `127.0.0.1`, the AI models run in Ollama locally, and documents are indexed in a folder on your disk. No accounts, no cloud, nothing sent to the internet.
+A single-user desktop app for macOS and Windows. Upload documents into topics, then ask questions answered **only from those documents**, with the sources cited.
+
+**Your documents and questions stay on your computer.** The app only listens on `127.0.0.1`, the AI models run locally in [Ollama](https://ollama.com), and documents are indexed in a folder on your disk. No accounts, no cloud, no telemetry. The only downloads are the app itself and the AI models (once, through Ollama). See [Security and privacy](#security-and-privacy).
+
+> **Answers can be wrong.** A small local model can misread or miss things. Always check the cited sources, and don't rely on it alone for legal, medical or financial decisions. The software is provided as is, without warranty (see [LICENSE](LICENSE)).
 
 Built with Java 21, Spring Boot 4.2, Spring AI 2.1, Apache Lucene (vector index), Apache Tika (file reading) and Ollama (`llama3.2` for answers, `nomic-embed-text` for embeddings). The UI is a separate React project in [`ui/`](ui), bundled into the app at build time.
 
@@ -38,13 +42,14 @@ flowchart LR
 | --- | --- |
 | Read files (one shared Tika parser, ~ms per file) | `DocumentTextReader` |
 | Chunk, tag, replace/delete documents | `IngestionService` |
-| Vector index on disk (Lucene HNSW, topic filters) | `LuceneVectorStore` (unit tested) |
+| Vector index on disk (Lucene HNSW, topic filters, deletes erased immediately) | `LuceneVectorStore` (unit tested) |
 | Retrieve + answer, out-of-context checks | `RagService` |
 | The grounded prompt | `RagPrompt` (unit tested) |
 | Topics and documents | `TopicService` |
 | Ollama / model check for the setup banner | `StatusService` |
 | Browser + tray icon when installed | `DesktopLauncher` |
 | Data folder per platform | `AppPaths` |
+| Blocks requests from other websites (DNS rebinding, cross-site) | `LocalOnlyFilter` (unit tested) |
 | REST API | `RagController` |
 
 Where data lives:
@@ -59,6 +64,8 @@ It holds `index/` (the Lucene index) and, in the installed app, `local-rag.log`.
 
 ## For users: install and run
 
+> **Platform status:** macOS is built and tested. Windows is **experimental**: the installer script and code are written for it but haven't been tested on a Windows machine yet. Reports are welcome.
+
 1. **Install Ollama** from [ollama.com/download](https://ollama.com/download) and start it.
 2. **Download the models once** (in a terminal or PowerShell):
    ```bash
@@ -66,7 +73,7 @@ It holds `index/` (the Lucene index) and, in the installed app, `local-rag.log`.
    ollama pull nomic-embed-text
    ```
    This is the only download. The app shows these steps itself if they're missing.
-3. **Install Local RAG**: open `Local RAG-1.0.0.dmg` and drag the app to Applications (macOS), or run `Local RAG-1.0.0.msi` (Windows, no admin rights needed).
+3. **Install Local RAG**: open `Local RAG-1.0.0.dmg` and drag the app to Applications (macOS), or run `Local RAG-1.0.0.msi` (Windows, no admin rights needed). Only use installers from this repository's [Releases](https://github.com/yuviyashu/local-rag/releases) page or ones you built yourself. Copies from elsewhere may have been modified. The installers aren't code-signed yet, so the first launch shows a warning: on macOS right-click the app → **Open**, on Windows choose **More info → Run anyway**.
 4. **Start Local RAG.** It opens in your browser at `http://127.0.0.1:8765`. A tray icon (Windows) or menu bar icon (macOS) lets you reopen it or **Quit**. Starting it again while it's running just reopens the page.
 5. **Documents page:** type a topic (new or existing), drop in files, upload. **Ask page:** pick a topic and ask.
 
@@ -116,6 +123,30 @@ The `.msi` needs the [WiX Toolset 3.x](https://github.com/wixtoolset/wix3/releas
 
 **Before giving installers to other people:** unsigned apps trigger warnings: macOS Gatekeeper ("can't be opened") and Windows SmartScreen. Signing needs an Apple Developer ID (then notarize the `.dmg`) and a Windows code-signing certificate. Without them, users must right-click → Open (macOS) or "More info → Run anyway" (Windows).
 
+## Security and privacy
+
+What stays on your computer: your documents, their text and embeddings, your questions and the answers. The app makes no network calls of its own except to Ollama on `127.0.0.1`.
+
+How the app protects that:
+
+| Risk | Protection |
+| --- | --- |
+| Other computers on your network | The app listens on `127.0.0.1` only. |
+| A website in your browser calling the app (DNS rebinding, cross-site uploads/deletes) | `LocalOnlyFilter` rejects requests addressed to non-local host names, and requests that change data unless they come from the app's own page. Local tools like `curl` (no `Origin` header) still work. |
+| Deleted documents lingering in the index | Deleting (or replacing) a document rewrites the affected index files immediately, so its text is no longer in the index. |
+| Web search sending questions out | Off by default. If enabled, the app asks before every search, and only the question is sent, never documents. |
+
+What it doesn't protect, and what to do:
+
+- **The index isn't encrypted.** It stores the full text of your documents in the data folder. Turn on full-disk encryption (FileVault on macOS, BitLocker on Windows), which also covers your original files.
+- **Deleting isn't a secure wipe of the disk.** The index files are rewritten, but SSDs can keep old blocks until they're reused; full-disk encryption covers that too.
+- **Other programs running as you** can read the data folder and call the app on `127.0.0.1`, like any other app's data.
+- **The log file** (`local-rag.log`) records file names and topic names, not document text or questions.
+- **Ollama** is a separate program with its own network behaviour (model downloads, its own update checks). See [Ollama's docs](https://github.com/ollama/ollama).
+- **File parsing:** uploaded files are read by Apache Tika. Only upload files you trust, and keep the app updated; dependency updates are tracked with Dependabot.
+
+**Found a security problem?** Please report it privately through this repository's **Security → Report a vulnerability** tab rather than a public issue.
+
 ## API
 
 | Endpoint | What it does |
@@ -127,6 +158,8 @@ The `.msi` needs the [WiX Toolset 3.x](https://github.com/wixtoolset/wix3/releas
 | `DELETE /api/documents?topic=T&name=N` | Delete one document; without `name`, the whole topic |
 | `POST /api/ask` `{question, topic}` | Answer from that topic's documents |
 | `POST /api/ask/web` `{question, topic}` | Web search answer. Off by default (403); see below |
+
+Requests that change data from a web page other than the app itself get `403`, as do requests to a non-local host name (see [Security and privacy](#security-and-privacy)).
 
 ```bash
 B=http://127.0.0.1:8765
@@ -171,7 +204,7 @@ mvn spring-boot:run -Dspring-boot.run.arguments=--rag.web-search.enabled=true
 
 ## Limits
 
-- **Scanned PDFs and images** have no text to read; they're rejected with a clear message (no OCR).
+- **Scanned PDFs and images** have no text to read; they're rejected with a clear message (no OCR). So are files with almost no text.
 - **One question at a time** is the design: it's a single-user app, and Ollama answers one prompt at a time per model.
 - **Answer quality** is limited by the 3B model; use a bigger one when the machine has the RAM.
 - **Capacity:** the Lucene index comfortably handles hundreds of thousands of chunks (≈ 1.5 pages per chunk), far beyond typical personal document sets.
@@ -182,7 +215,7 @@ mvn spring-boot:run -Dspring-boot.run.arguments=--rag.web-search.enabled=true
 - [ ] Chat memory for follow-up questions
 - [ ] OCR for scanned PDFs (Tesseract)
 - [ ] Choose the model in the UI based on the machine's RAM
-- [ ] Signed installers and a CI job that builds both
+- [ ] Signed and notarized installers, and a CI job that builds both and publishes them as Releases
 
 ## Troubleshooting
 
@@ -190,3 +223,18 @@ mvn spring-boot:run -Dspring-boot.run.arguments=--rag.web-search.enabled=true
 - **Port 8765 in use:** another program uses it; start with `--server.port=...` (the installed app expects 8765).
 - **Installed app logs:** `local-rag.log` in the data folder.
 - **Start from scratch:** quit the app and delete the data folder.
+- **`403 Requests must come from Local RAG itself`:** the request came from another website or used a non-local host name. Use the app's own page (`http://127.0.0.1:8765`), or `curl` without an `Origin` header.
+
+## Support
+
+This is a personal project, maintained on a best-effort basis. Bug reports and pull requests are welcome through GitHub issues; there's no guaranteed response time.
+
+## License
+
+The code is under the [MIT License](LICENSE). The app uses, but doesn't include, AI models you download through Ollama; they have their own licenses:
+
+- `llama3.2`: [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/) and its acceptable use policy
+- `nomic-embed-text`: [Apache 2.0](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5)
+- Ollama itself: [MIT](https://github.com/ollama/ollama/blob/main/LICENSE)
+
+Bundled libraries (Spring, Apache Lucene, Apache Tika, React) are under their own open-source licenses, mostly Apache 2.0 and MIT.
