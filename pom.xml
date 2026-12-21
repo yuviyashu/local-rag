@@ -19,7 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <lucene.version>10.6.1</lucene.version>
         <!-- The React UI (its own project in ui/) is built there and served by this app -->
         <ui.dist>${project.basedir}/ui/dist</ui.dist>
