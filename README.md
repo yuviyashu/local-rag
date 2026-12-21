@@ -2,6 +2,8 @@
 
 A single-user desktop app for macOS and Windows. Upload documents into topics, then ask questions answered **only from those documents**, with the sources cited.
 
+<img src="docs/screenshots/ask-page.png" width="640" alt="Asking the WWE topic who ended The Undertaker's WrestleMania streak: the answer cites four source documents with match scores">
+
 **Your documents and questions stay on your computer.** The app only listens on `127.0.0.1`, the AI models run locally in [Ollama](https://ollama.com), and documents are indexed in a folder on your disk. No accounts, no cloud, no telemetry. The only downloads are the app itself and the AI models (once, through Ollama). See [Security and privacy](#security-and-privacy).
 
 > **Answers can be wrong.** A small local model can misread or miss things. Always check the cited sources, and don't rely on it alone for legal, medical or financial decisions. The software is provided as is, without warranty (see [LICENSE](LICENSE)).
