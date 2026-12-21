@@ -64,7 +64,7 @@ It holds `index/` (the Lucene index) and, in the installed app, `local-rag.log`.
 
 ## For users: install and run
 
-> **Platform status:** macOS is built and tested. Windows is **experimental**: the installer script and code are written for it but haven't been tested on a Windows machine yet. Reports are welcome.
+> **Platform status:** a ready-made installer is published for **macOS on Apple Silicon** (M1 or newer) on the [Releases](https://github.com/yuviyashu/local-rag/releases) page. Intel Macs and Windows: build the installer yourself (see [Build the installers](#build-the-installers)). Windows is **experimental**: the script and code are written for it but haven't been tested on a Windows machine yet. Reports are welcome.
 
 1. **Install Ollama** from [ollama.com/download](https://ollama.com/download) and start it.
 2. **Download the models once** (in a terminal or PowerShell):
@@ -108,7 +108,7 @@ Add `--rag.desktop.enabled=true` to get the installed behaviour (opens the brows
 
 ### Build the installers
 
-`jpackage` builds an installer for the OS it runs on, with its own Java runtime inside (users don't need Java). Build each one on that OS:
+`jpackage` builds an installer for the OS **and CPU** it runs on, with its own Java runtime inside (users don't need Java). Build each one on that kind of machine: a `.dmg` built on Apple Silicon only runs on Apple Silicon, so build on an Intel Mac for Intel.
 
 ```bash
 ./packaging/build-mac.sh                          # → target/installer/Local RAG-1.0.0.dmg (~150 MB)
