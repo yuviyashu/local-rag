@@ -1,0 +1,14 @@
+# Build output
+target/
+
+# Your own documents: kept on your machine, never committed
+my-docs/
+
+# IDEs and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Logs
+*.log

@@ -1,0 +1,45 @@
+# Local RAG: a private, single-user app. Everything runs on this machine:
+# the UI and API on 127.0.0.1 only, Ollama for the models, and a Lucene index in the data folder.
+spring:
+  application:
+    name: local-rag
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+  ai:
+    ollama:
+      base-url: http://127.0.0.1:11434
+      init:
+        pull-model-strategy: never          # never download at startup; the UI shows setup steps instead
+        decision:
+          include: false                    # this app doesn't use Spring AI's decision model (d1-omni)
+      chat:
+        options:
+          model: llama3.2                   # 3B, fits 8 GB RAM; with 16 GB+ try llama3.1:8b for better answers
+          temperature: 0.2                  # low = stick to the facts
+          num-ctx: 8192                     # Ollama's default is 4096; a full prompt + answer comes close to that
+      embedding:
+        options:
+          model: nomic-embed-text           # 768-dimension vectors
+
+server:
+  address: 127.0.0.1                        # only this computer can reach the app, never the network
+  port: 8765
+
+rag:
+  data-dir:                                 # empty = platform default (see AppPaths); the index lives in <data-dir>/index
+  top-k: 4                                  # how many chunks to retrieve per question
+  similarity-threshold: 0.5                 # ignore chunks less similar than this (0..1)
+  desktop:
+    enabled: false                          # true in the installed app: opens the browser and adds a tray icon
+  web-search:
+    enabled: false                          # off: nothing leaves this machine. If on, the UI asks before each search
+    searxng-url: http://127.0.0.1:8888      # self-hosted SearXNG (see README)
+    max-pages: 3                            # how many result pages to download and read
+
+logging:
+  level:
+    com.yuvaraj.rag: INFO

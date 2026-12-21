@@ -1,0 +1,12 @@
+# SearXNG settings for local-rag-poc: the defaults plus the JSON API the backend calls.
+use_default_settings: true
+
+server:
+  secret_key: "set-by-SEARXNG_SECRET"   # overridden at run time, see README
+  limiter: false
+  image_proxy: false
+
+search:
+  formats:
+    - html
+    - json
